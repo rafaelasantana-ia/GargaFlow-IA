@@ -69,17 +69,51 @@ const initialAnalysisForm = {
   product: 'Refrigerante 2L',
   shift: '2o',
   owner: 'Rafaela',
+  analysisDate: '2026-06-29',
+  productionGoal: '120000',
+  actualProduction: '101600',
+  availableTime: '480',
+  stoppedTime: '42',
+  generalScrap: '1.8',
+  averageSetup: '25',
 };
 
-const requiredFields = [
+const analysisRequiredFields = [
   'process',
   'line',
   'product',
   'shift',
   'owner',
+  'analysisDate',
+  'productionGoal',
+  'actualProduction',
+  'availableTime',
+  'stoppedTime',
+  'generalScrap',
+  'averageSetup',
 ];
 
-const processStages = ['Lavagem', 'Envase', 'Tampagem', 'Rotulagem', 'Inspecao', 'Paletizacao'];
+const numericAnalysisFields = [
+  'productionGoal',
+  'actualProduction',
+  'availableTime',
+  'stoppedTime',
+  'generalScrap',
+  'averageSetup',
+];
+
+const stageNames = ['Lavagem', 'Envase', 'Tampagem', 'Rotulagem', 'Inspecao', 'Paletizacao'];
+
+const initialStageRows = stageNames.map((name) => ({
+  name,
+  expectedTime: '',
+  realTime: '',
+  stops: '',
+  scrapPercent: '',
+  notes: '',
+}));
+
+const stageRequiredFields = ['expectedTime', 'realTime', 'stops', 'scrapPercent'];
 
 function MetricCard({ metric }) {
   const Icon = metric.icon;
@@ -119,6 +153,14 @@ function AppNav({ currentScreen, onDashboard, onNewAnalysis }) {
       </button>
     </nav>
   );
+}
+
+function FieldError({ children }) {
+  if (!children) {
+    return null;
+  }
+
+  return <span className="field-error">{children}</span>;
 }
 
 function Dashboard({ onNewAnalysis }) {
@@ -189,21 +231,21 @@ function Dashboard({ onNewAnalysis }) {
 function validateAnalysisForm(values) {
   const nextErrors = {};
 
-  requiredFields.forEach((field) => {
+  analysisRequiredFields.forEach((field) => {
     if (!String(values[field]).trim()) {
       nextErrors[field] = 'Campo obrigatorio';
     }
   });
 
+  numericAnalysisFields.forEach((field) => {
+    const value = Number(values[field]);
+
+    if (String(values[field]).trim() && (!Number.isFinite(value) || value < 0)) {
+      nextErrors[field] = 'Informe um numero positivo';
+    }
+  });
+
   return nextErrors;
-}
-
-function FieldError({ children }) {
-  if (!children) {
-    return null;
-  }
-
-  return <span className="field-error">{children}</span>;
 }
 
 function NewAnalysisScreen({ onContinue }) {
@@ -245,14 +287,14 @@ function NewAnalysisScreen({ onContinue }) {
           Nova analise de envase
         </span>
         <h1>Nova analise</h1>
-        <p>Selecione o contexto da linha para montar automaticamente as etapas do processo.</p>
+        <p>Selecione o contexto e informe os dados gerais da linha antes de registrar cada etapa.</p>
       </section>
 
       <form className="analysis-form" onSubmit={handleSubmit} noValidate>
         <section className="form-section" aria-labelledby="general-info-title">
           <div className="section-heading">
             <h2 id="general-info-title">Contexto da analise</h2>
-            <p>Os campos abaixo simulam uma configuracao inteligente para a linha de envase.</p>
+            <p>Dados que serao usados no resumo da tela Etapas da Linha de Envase.</p>
           </div>
 
           <div className="form-grid">
@@ -308,6 +350,90 @@ function NewAnalysisScreen({ onContinue }) {
               </select>
               <FieldError>{errors.owner}</FieldError>
             </label>
+
+            <label>
+              Data
+              <input
+                name="analysisDate"
+                type="date"
+                value={formData.analysisDate}
+                onChange={handleChange}
+              />
+              <FieldError>{errors.analysisDate}</FieldError>
+            </label>
+
+            <label>
+              Meta de producao
+              <input
+                name="productionGoal"
+                type="number"
+                min="0"
+                value={formData.productionGoal}
+                onChange={handleChange}
+              />
+              <FieldError>{errors.productionGoal}</FieldError>
+            </label>
+
+            <label>
+              Producao realizada
+              <input
+                name="actualProduction"
+                type="number"
+                min="0"
+                value={formData.actualProduction}
+                onChange={handleChange}
+              />
+              <FieldError>{errors.actualProduction}</FieldError>
+            </label>
+
+            <label>
+              Tempo disponivel
+              <input
+                name="availableTime"
+                type="number"
+                min="0"
+                value={formData.availableTime}
+                onChange={handleChange}
+              />
+              <FieldError>{errors.availableTime}</FieldError>
+            </label>
+
+            <label>
+              Tempo parado
+              <input
+                name="stoppedTime"
+                type="number"
+                min="0"
+                value={formData.stoppedTime}
+                onChange={handleChange}
+              />
+              <FieldError>{errors.stoppedTime}</FieldError>
+            </label>
+
+            <label>
+              Refugo geral
+              <input
+                name="generalScrap"
+                type="number"
+                min="0"
+                step="0.01"
+                value={formData.generalScrap}
+                onChange={handleChange}
+              />
+              <FieldError>{errors.generalScrap}</FieldError>
+            </label>
+
+            <label>
+              Tempo medio de setup
+              <input
+                name="averageSetup"
+                type="number"
+                min="0"
+                value={formData.averageSetup}
+                onChange={handleChange}
+              />
+              <FieldError>{errors.averageSetup}</FieldError>
+            </label>
           </div>
         </section>
 
@@ -322,45 +448,197 @@ function NewAnalysisScreen({ onContinue }) {
   );
 }
 
-function ProcessStagesScreen({ analysis }) {
+function validateStages(stages) {
+  const nextErrors = {};
+
+  stages.forEach((stage, index) => {
+    stageRequiredFields.forEach((field) => {
+      if (!String(stage[field]).trim()) {
+        nextErrors[`${index}-${field}`] = 'Campo obrigatorio';
+        return;
+      }
+
+      const value = Number(stage[field]);
+
+      if (!Number.isFinite(value) || value < 0) {
+        nextErrors[`${index}-${field}`] = 'Informe um numero positivo';
+      }
+    });
+  });
+
+  return nextErrors;
+}
+
+function StageCard({ stage, index, errors, onChange }) {
+  function updateField(event) {
+    onChange(index, event.target.name, event.target.value);
+  }
+
+  return (
+    <article className="stage-card">
+      <header className="stage-card-header">
+        <span>{String(index + 1).padStart(2, '0')}</span>
+        <h2>{stage.name}</h2>
+      </header>
+
+      <div className="stage-form-grid">
+        <label>
+          Tempo esperado (min)
+          <input
+            name="expectedTime"
+            type="number"
+            min="0"
+            value={stage.expectedTime}
+            onChange={updateField}
+          />
+          <FieldError>{errors[`${index}-expectedTime`]}</FieldError>
+        </label>
+
+        <label>
+          Tempo real (min)
+          <input
+            name="realTime"
+            type="number"
+            min="0"
+            value={stage.realTime}
+            onChange={updateField}
+          />
+          <FieldError>{errors[`${index}-realTime`]}</FieldError>
+        </label>
+
+        <label>
+          Numero de paradas
+          <input name="stops" type="number" min="0" value={stage.stops} onChange={updateField} />
+          <FieldError>{errors[`${index}-stops`]}</FieldError>
+        </label>
+
+        <label>
+          Percentual de refugo
+          <input
+            name="scrapPercent"
+            type="number"
+            min="0"
+            step="0.01"
+            value={stage.scrapPercent}
+            onChange={updateField}
+          />
+          <FieldError>{errors[`${index}-scrapPercent`]}</FieldError>
+        </label>
+
+        <label className="span-2">
+          Observacoes
+          <textarea name="notes" value={stage.notes} onChange={updateField} />
+        </label>
+      </div>
+    </article>
+  );
+}
+
+function SummaryItem({ label, value }) {
+  return (
+    <div className="summary-item">
+      <span>{label}</span>
+      <strong>{value}</strong>
+    </div>
+  );
+}
+
+function FillingLineStagesScreen({ analysis, onGenerateAnalysis }) {
+  const [stages, setStages] = useState(initialStageRows);
+  const [errors, setErrors] = useState({});
+
+  function handleStageChange(index, field, value) {
+    setStages((current) =>
+      current.map((stage, stageIndex) =>
+        stageIndex === index
+          ? {
+              ...stage,
+              [field]: value,
+            }
+          : stage,
+      ),
+    );
+
+    const errorKey = `${index}-${field}`;
+
+    if (errors[errorKey]) {
+      setErrors((current) => ({
+        ...current,
+        [errorKey]: '',
+      }));
+    }
+  }
+
+  function handleSubmit(event) {
+    event.preventDefault();
+
+    const nextErrors = validateStages(stages);
+    setErrors(nextErrors);
+
+    if (Object.keys(nextErrors).length === 0) {
+      onGenerateAnalysis(stages);
+    }
+  }
+
+  return (
+    <main className="dashboard-shell">
+      <section className="form-hero compact">
+        <span className="header-badge">
+          <Factory size={16} />
+          Linha de envase
+        </span>
+        <h1>Etapas da Linha de Envase</h1>
+        <p>Registre o desempenho de cada etapa do processo produtivo.</p>
+      </section>
+
+      <section className="analysis-summary-card" aria-label="Resumo da analise">
+        <SummaryItem label="Linha" value={analysis.line} />
+        <SummaryItem label="Produto" value={analysis.product} />
+        <SummaryItem label="Turno" value={analysis.shift} />
+        <SummaryItem label="Responsavel" value={analysis.owner} />
+        <SummaryItem label="Data da analise" value={analysis.analysisDate} />
+        <SummaryItem label="Meta de producao" value={analysis.productionGoal} />
+        <SummaryItem label="Producao realizada" value={analysis.actualProduction} />
+        <SummaryItem label="Tempo disponivel" value={`${analysis.availableTime} min`} />
+        <SummaryItem label="Tempo parado" value={`${analysis.stoppedTime} min`} />
+        <SummaryItem label="Refugo geral" value={`${analysis.generalScrap}%`} />
+        <SummaryItem label="Tempo medio de setup" value={`${analysis.averageSetup} min`} />
+      </section>
+
+      <form className="stages-form" onSubmit={handleSubmit} noValidate>
+        <div className="stages-grid">
+          {stages.map((stage, index) => (
+            <StageCard
+              key={stage.name}
+              stage={stage}
+              index={index}
+              errors={errors}
+              onChange={handleStageChange}
+            />
+          ))}
+        </div>
+
+        <div className="form-actions">
+          <button type="submit">
+            Gerar Analise
+            <ArrowRight size={18} />
+          </button>
+        </div>
+      </form>
+    </main>
+  );
+}
+
+function ResultPendingScreen() {
   return (
     <main className="dashboard-shell">
       <section className="form-hero compact">
         <span className="header-badge">
           <BarChart3 size={16} />
-          Linha de envase
+          Resultado da Analise
         </span>
-        <h1>Etapas do Processo</h1>
-        <p>
-          Fluxo montado automaticamente para {analysis.product} na {analysis.line}, turno{' '}
-          {analysis.shift}.
-        </p>
-      </section>
-
-      <section className="summary-panel">
-        <h2>Resumo da analise</h2>
-        <div className="summary-grid">
-          <span>Linha</span>
-          <strong>{analysis.line}</strong>
-          <span>Produto</span>
-          <strong>{analysis.product}</strong>
-          <span>Turno</span>
-          <strong>{analysis.shift}</strong>
-          <span>Responsavel</span>
-          <strong>{analysis.owner}</strong>
-        </div>
-      </section>
-
-      <section className="process-flow-panel" aria-labelledby="process-flow-title">
-        <h2 id="process-flow-title">Etapas geradas para a linha</h2>
-        <div className="process-flow">
-          {processStages.map((stage, index) => (
-            <React.Fragment key={stage}>
-              <div className="process-step">{stage}</div>
-              {index < processStages.length - 1 && <div className="process-arrow">↓</div>}
-            </React.Fragment>
-          ))}
-        </div>
+        <h1>Resultado da Analise</h1>
+        <p>Rota preparada. A tela de resultado sera implementada na proxima etapa do projeto.</p>
       </section>
     </main>
   );
@@ -369,10 +647,16 @@ function ProcessStagesScreen({ analysis }) {
 function App() {
   const [currentScreen, setCurrentScreen] = useState('dashboard');
   const [analysisDraft, setAnalysisDraft] = useState(null);
+  const [stageDraft, setStageDraft] = useState(null);
 
   function handleContinue(formData) {
     setAnalysisDraft(formData);
-    setCurrentScreen('process-stages');
+    setCurrentScreen('filling-line-stages');
+  }
+
+  function handleGenerateAnalysis(stages) {
+    setStageDraft(stages);
+    setCurrentScreen('analysis-result');
   }
 
   function showDashboard() {
@@ -396,7 +680,7 @@ function App() {
     );
   }
 
-  if (currentScreen === 'process-stages' && analysisDraft) {
+  if (currentScreen === 'filling-line-stages' && analysisDraft) {
     return (
       <>
         <AppNav
@@ -404,7 +688,23 @@ function App() {
           onDashboard={showDashboard}
           onNewAnalysis={showNewAnalysis}
         />
-        <ProcessStagesScreen analysis={analysisDraft} />
+        <FillingLineStagesScreen
+          analysis={analysisDraft}
+          onGenerateAnalysis={handleGenerateAnalysis}
+        />
+      </>
+    );
+  }
+
+  if (currentScreen === 'analysis-result' && stageDraft) {
+    return (
+      <>
+        <AppNav
+          currentScreen={currentScreen}
+          onDashboard={showDashboard}
+          onNewAnalysis={showNewAnalysis}
+        />
+        <ResultPendingScreen />
       </>
     );
   }
